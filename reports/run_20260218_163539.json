@@ -1,0 +1,27 @@
+{
+  "runs_count": 1,
+  "cases": [
+    {
+      "question": "Which supplied items have zero purchasing info? List their IDs only, one per row.",
+      "category": "conditional",
+      "runs": [
+        {
+          "run": 1,
+          "variant_a": {
+            "passed": true,
+            "sql": [
+              "SELECT bi.id FROM brand_items bi LEFT JOIN brand_item_purchasing_info pi ON bi.id = pi.brand_item_id WHERE bi.item_type = 'supplied_item' AND pi.id IS NULL;"
+            ]
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT bi.id\nFROM brand_items bi\nLEFT JOIN brand_item_purchasing_info pi ON pi.brand_item_id = bi.id\nWHERE bi.item_type = 'supplied_item'\n  AND bi.is_active = TRUE AND bi.is_deleted = FALSE\nGROUP BY bi.id\nHAVING COUNT(pi.id) = 0\nORDER BY bi.id;",
+              "SELECT bi.id\nFROM brand_items bi\nLEFT JOIN brand_item_purchasing_info pi ON pi.brand_item_id = bi.id\nWHERE bi.item_type = 'supplied_item'\n  AND bi.is_deleted = FALSE\nGROUP BY bi.id\nHAVING COUNT(pi.id) = 0\nORDER BY bi.id;"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

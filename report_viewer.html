@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en" class="overflow-x-hidden">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Report viewer — Variant A vs B</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-sql.min.js"></script>
+  <style>
+    html, body { max-width: 100vw; }
+    pre.sql-block { white-space: pre-wrap; word-wrap: break-word; overflow-wrap: break-word; margin: 0; }
+    details.run-details summary::-webkit-details-marker,
+    details.run-details summary::marker { display: none; }
+    .sql-wrapper { position: relative; }
+    .sql-wrapper .copy-btn { opacity: 0.6; }
+    .sql-wrapper:hover .copy-btn { opacity: 1; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen overflow-x-hidden w-full max-w-full box-border p-4 sm:p-6">
+  <div class="w-full max-w-full mx-auto box-border">
+    <header class="mb-8">
+      <h1 class="text-2xl font-semibold text-slate-900">Run report viewer</h1>
+      <p class="text-slate-500 text-sm mt-1">Upload a run_*.json report to compare variant A vs B side by side.</p>
+      <label class="mt-4 inline-flex items-center gap-2 px-4 py-2 bg-white border border-slate-200 rounded-lg shadow-sm cursor-pointer hover:bg-slate-50">
+        <input type="file" accept=".json" id="file" class="sr-only">
+        <span class="text-slate-600">Choose report JSON</span>
+      </label>
+    </header>
+
+    <div id="prompts-out" class="mb-8 w-full max-w-full box-border hidden"></div>
+    <div id="out" class="space-y-10 w-full max-w-full box-border"></div>
+    <div id="empty" class="text-slate-400 text-center py-12">No report loaded. Upload a JSON file above.</div>
+  </div>
+
+  <script type="module">
+    import { format } from 'https://cdn.jsdelivr.net/npm/sql-formatter@15/+esm';
+
+    const out = document.getElementById('out');
+    const empty = document.getElementById('empty');
+    const promptsOut = document.getElementById('prompts-out');
+
+    function renderSystemPrompts(system_prompts) {
+      if (!system_prompts || typeof system_prompts !== 'object') {
+        promptsOut.classList.add('hidden');
+        promptsOut.innerHTML = '';
+        return;
+      }
+      promptsOut.classList.remove('hidden');
+      promptsOut.innerHTML = '';
+      const wrapper = document.createElement('div');
+      wrapper.className = 'bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden';
+      const col = 'min-w-0 flex-1';
+      const detailsClass = 'group border border-slate-200 rounded-lg overflow-hidden h-full flex flex-col';
+      const summaryClass = 'px-4 py-3 bg-slate-50 cursor-pointer font-medium text-slate-700 hover:bg-slate-100 shrink-0';
+      const preClass = 'p-4 text-xs font-mono text-slate-700 whitespace-pre-wrap break-words bg-white border-t border-slate-100 flex-1 overflow-auto';
+      let html = '<div class="px-4 sm:px-5 py-4 border-b border-slate-100 bg-slate-50/50"><h2 class="text-lg font-semibold text-slate-900">System prompts</h2><p class="text-sm text-slate-500 mt-0.5">Prompts used for each variant (collapsed by default).</p></div><div class="p-4 grid grid-cols-1 sm:grid-cols-2 gap-4">';
+      if (system_prompts.variant_a != null) {
+        html += `<div class="${col}"><details class="${detailsClass}"><summary class="${summaryClass}">Variant A system prompt</summary><pre class="${preClass}">${escapeHtml(system_prompts.variant_a)}</pre></details></div>`;
+      }
+      if (system_prompts.variant_b != null) {
+        html += `<details class="group border border-slate-200 rounded-lg overflow-hidden"><summary class="px-4 py-3 bg-slate-50 cursor-pointer font-medium text-slate-700 hover:bg-slate-100">Variant B system prompt</summary><pre class="p-4 text-xs font-mono text-slate-700 whitespace-pre-wrap break-words bg-white border-t border-slate-100">${escapeHtml(system_prompts.variant_b)}</pre></details>`;
+      }
+      html += '</div>';
+      wrapper.innerHTML = html;
+      promptsOut.appendChild(wrapper);
+    }
+
+    function formatSql(sql) {
+      try {
+        return format(sql.trim(), { language: 'sql', keywordCase: 'upper', tabWidth: 2 });
+      } catch {
+        return sql.trim();
+      }
+    }
+
+    function render(report) {
+      empty.classList.add('hidden');
+      out.innerHTML = '';
+      out.classList.remove('hidden');
+
+      const { runs_count, cases, system_prompts } = report;
+      renderSystemPrompts(system_prompts);
+
+      cases.forEach((c, caseIdx) => {
+        const section = document.createElement('section');
+        section.className = 'bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden';
+        const caseIndex = c.index ?? caseIdx;
+        section.innerHTML = `
+          <div class="px-4 sm:px-5 py-4 border-b border-slate-100 bg-slate-50/50 min-w-0">
+            <span class="text-xs font-medium text-slate-500 uppercase tracking-wide">${caseIndex} — ${escapeHtml(c.category)}</span>
+            <p class="mt-1 text-slate-900 font-medium break-words">${escapeHtml(c.question)}</p>
+          </div>
+          <div class="w-full max-w-full min-w-0">
+            <table class="w-full max-w-full table-fixed text-left">
+              <thead>
+                <tr class="border-b border-slate-200 bg-slate-100/80">
+                  <th class="px-2 sm:px-4 py-2 text-xs font-semibold text-slate-500 w-14 sm:w-20 shrink-0">Run</th>
+                  <th class="px-2 sm:px-4 py-2 text-xs font-semibold text-slate-600 min-w-0">Variant A</th>
+                  <th class="px-2 sm:px-4 py-2 text-xs font-semibold text-slate-600 min-w-0">Variant B</th>
+                </tr>
+              </thead>
+              <tbody id="tbody-${caseIdx}"></tbody>
+            </table>
+          </div>
+        `;
+        out.appendChild(section);
+
+        const tbody = document.getElementById(`tbody-${caseIdx}`);
+        c.runs.forEach((r, runIdx) => {
+          const passBadge = '<span class="inline-block px-2 py-0.5 text-xs font-medium rounded bg-emerald-100 text-emerald-800">PASS</span>';
+          const failBadge = '<span class="inline-block px-2 py-0.5 text-xs font-medium rounded bg-red-100 text-red-800">FAIL</span>';
+          const aBadgeHtml = r.variant_a?.passed ? passBadge : (r.variant_a ? failBadge : '<span class="text-slate-400">—</span>');
+          const bBadgeHtml = r.variant_b?.passed ? passBadge : (r.variant_b ? failBadge : '<span class="text-slate-400">—</span>');
+          const tr = document.createElement('tr');
+          tr.className = runIdx % 2 === 0 ? 'bg-white' : 'bg-slate-50/50';
+          tr.innerHTML = `
+            <td colspan="3" class="p-0 align-top">
+              <details class="run-details group/run border-b border-slate-100 last:border-b-0">
+                <summary class="px-2 sm:px-4 py-3 text-left cursor-pointer list-none flex items-center gap-2 hover:bg-slate-50/80 select-none">
+                  <span class="text-slate-400 group-open/run:rotate-90 transition-transform inline-block">▶</span>
+                  <span class="text-slate-500 font-medium w-14 sm:w-20 shrink-0">${r.run}</span>
+                  <span class="text-slate-600">A: ${aBadgeHtml}, B: ${bBadgeHtml}</span>
+                </summary>
+                <div class="border-t border-slate-100 bg-white">
+                  <table class="w-full max-w-full table-fixed text-left">
+                    <thead>
+                      <tr class="border-b border-slate-200 bg-slate-100/80">
+                        <th class="px-2 sm:px-4 py-2 text-xs font-semibold text-slate-500 w-14 sm:w-20 shrink-0">Run</th>
+                        <th class="px-2 sm:px-4 py-2 text-xs font-semibold text-slate-600 min-w-0">Variant A</th>
+                        <th class="px-2 sm:px-4 py-2 text-xs font-semibold text-slate-600 min-w-0">Variant B</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr class="bg-white">
+                        <td class="px-2 sm:px-4 py-3 text-slate-500 font-medium align-top w-14 sm:w-20 shrink-0">${r.run}</td>
+                        <td class="px-2 sm:px-4 py-3 align-top border-r border-slate-100 min-w-0 w-1/2">${cell(r.variant_a)}</td>
+                        <td class="px-2 sm:px-4 py-3 align-top min-w-0 w-1/2">${cell(r.variant_b)}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </details>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        });
+      });
+    }
+
+    function formatMismatch(m) {
+      if (!m || !m.type) return '';
+      if (m.type === 'row_count') {
+        return `Row count: expected ${m.expected}, got ${m.actual}`;
+      }
+      if (m.type === 'value') {
+        return `Value: expected ${escapeHtml(String(m.expected))}, got ${escapeHtml(String(m.actual))}`;
+      }
+      if (m.type === 'content') {
+        return `Content differs (${m.row_count} rows)`;
+      }
+      return escapeHtml(JSON.stringify(m));
+    }
+
+    function cell(v) {
+      if (!v) return '<span class="text-slate-300">—</span>';
+      const badge = v.passed
+        ? '<span class="inline-block px-2 py-0.5 text-xs font-medium rounded bg-emerald-100 text-emerald-800">PASS</span>'
+        : '<span class="inline-block px-2 py-0.5 text-xs font-medium rounded bg-red-100 text-red-800">FAIL</span>';
+      const sqls = (v.sql || []).length
+        ? (v.sql || []).map((q) => {
+            const formatted = formatSql(q);
+            return `<div class="sql-wrapper mt-2">
+              <button type="button" class="copy-btn absolute top-2 right-2 px-2 py-1 text-xs font-medium rounded bg-slate-200/80 hover:bg-slate-300 text-slate-700 transition-opacity" title="Copy SQL">Copy</button>
+              <pre class="sql-block p-3 pr-16 text-xs rounded-lg font-mono max-w-full min-w-0 language-sql">${highlightSql(formatted)}</pre>
+            </div>`;
+          }).join('')
+        : '<span class="text-slate-400 text-sm">No SQL</span>';
+      let extra = '';
+      const rawResponses = v.raw_responses ?? (v.raw_response != null ? [v.raw_response] : []);
+      if (rawResponses.length) {
+        const turns = rawResponses.map((r, i) => `<div class="mb-2"><span class="text-slate-500 font-medium">Turn ${i + 1}</span><pre class="mt-0.5 p-2 text-xs font-mono text-slate-700 whitespace-pre-wrap break-words bg-slate-50 rounded">${escapeHtml(r)}</pre></div>`).join('');
+        extra += `<details class="mt-2 group border border-slate-200 rounded-lg overflow-hidden"><summary class="px-2 py-1.5 cursor-pointer text-xs font-medium text-slate-600 hover:bg-slate-50">Raw LLM responses (${rawResponses.length} turn${rawResponses.length === 1 ? '' : 's'})</summary><div class="p-2 border-t border-slate-100 max-h-64 overflow-auto">${turns}</div></details>`;
+      }      
+      if (v.error) {
+        extra += `<div class="mt-2 px-2 py-1.5 text-xs rounded bg-red-50 text-red-800 border border-red-100"><strong>Error:</strong> ${escapeHtml(v.error)}</div>`;
+      }
+      if (v.mismatch) {
+        const msg = formatMismatch(v.mismatch);
+        if (msg) {
+          extra += `<div class="mt-2 px-2 py-1.5 text-xs rounded bg-amber-50 text-amber-900 border border-amber-200"><strong>Mismatch:</strong> ${msg}</div>`;
+        }
+      }
+
+      return `<div class="space-y-1">${badge}${extra}${sqls}</div>`;
+    }
+
+    function highlightSql(sql) {
+      if (typeof Prism === 'undefined' || !Prism.languages.sql) return escapeHtml(sql);
+      try {
+        return Prism.highlight(sql, Prism.languages.sql, 'sql');
+      } catch {
+        return escapeHtml(sql);
+      }
+    }
+
+    function escapeHtml(s) {
+      const div = document.createElement('div');
+      div.textContent = s;
+      return div.innerHTML;
+    }
+
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('.copy-btn');
+      if (!btn) return;
+      const wrapper = btn.closest('.sql-wrapper');
+      const pre = wrapper?.querySelector('pre.sql-block');
+      if (!pre) return;
+      const sql = pre.textContent || '';
+      navigator.clipboard.writeText(sql).then(() => {
+        const label = btn.textContent;
+        btn.textContent = 'Copied!';
+        btn.classList.add('bg-emerald-200');
+        setTimeout(() => { btn.textContent = label; btn.classList.remove('bg-emerald-200'); }, 1500);
+      }).catch(() => {});
+    });
+
+    document.getElementById('file').addEventListener('change', (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const report = JSON.parse(reader.result);
+          if (report.cases && Array.isArray(report.cases)) {
+            render(report);
+          } else {
+            alert('Invalid report: expected object with "cases" array.');
+          }
+        } catch (err) {
+          alert('Invalid JSON: ' + err.message);
+        }
+      };
+      reader.readAsText(f);
+    });
+  </script>
+</body>
+</html>

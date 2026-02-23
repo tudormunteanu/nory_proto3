@@ -1,0 +1,215 @@
+# Test cases: each has question, category, and EITHER reference_query OR validate.
+#
+# reference_query — Gold-standard SQL. Pass = LLM's final query returns the SAME
+#   result (row count + comparable values). Use this for conclusive A/B comparison:
+#   wrong joins or missing filters produce different results and fail.
+#
+# validate — Fallback: Python expr with `rows` in scope. Less conclusive.
+#
+# Categories: junction | conditional | soft_delete | multi_hop | business_concept
+
+# --- Junction: must use junction table correctly ---
+
+- question: "How many brand items are stocked at each branch? Return exactly branch name and the count of brand items, one row per branch."
+  category: junction
+  reference_query: |
+    SELECT b.name, COUNT(bib.brand_item_id) AS cnt
+    FROM branches b
+    LEFT JOIN brand_item_branches bib ON b.id = bib.branch_id
+    GROUP BY b.id, b.name
+    ORDER BY b.name
+
+- question: "Which suppliers deliver to more than one branch? Give supplier name and the number of branches they deliver to. Only include suppliers with more than one branch."
+  category: junction
+  reference_query: |
+    SELECT s.name, COUNT(sb.branch_id) AS branch_count
+    FROM suppliers s
+    INNER JOIN supplier_branches sb ON s.id = sb.supplier_id
+    GROUP BY s.id, s.name
+    HAVING COUNT(sb.branch_id) > 1
+    ORDER BY branch_count DESC
+
+# --- Conditional: item_type determines which tables apply ---
+
+- question: "How many brand items are batch items (i.e. have a batch recipe)? Give a single number."
+  category: conditional
+  reference_query: |
+    SELECT COUNT(*) AS cnt FROM brand_items bi
+    INNER JOIN batch_recipes br ON br.brand_item_id = bi.id
+    WHERE bi.item_type = 'batch_item'
+
+- question: "How many supplied items have at least one purchasing info row? Single number."
+  category: conditional
+  reference_query: |
+    SELECT COUNT(DISTINCT bi.id) AS cnt
+    FROM brand_items bi
+    INNER JOIN brand_item_purchasing_info pi ON pi.brand_item_id = bi.id
+    WHERE bi.item_type = 'supplied_item'
+
+- question: "Which supplied items have zero purchasing info? List their IDs only, one per row."
+  category: conditional
+  reference_query: |
+    SELECT bi.id FROM brand_items bi
+    WHERE bi.item_type = 'supplied_item'
+    AND NOT EXISTS (SELECT 1 FROM brand_item_purchasing_info pi WHERE pi.brand_item_id = bi.id)
+    ORDER BY bi.id
+
+# --- Soft-delete: must filter is_deleted / is_active / status ---
+
+- question: "How many brand items are currently active and not deleted? One number."
+  category: soft_delete
+  reference_query: |
+    SELECT COUNT(*) AS cnt FROM brand_items
+    WHERE is_active = TRUE AND (is_deleted = FALSE OR is_deleted IS NULL)
+
+- question: "How many menu items are active and not deleted? One number."
+  category: soft_delete
+  reference_query: |
+    SELECT COUNT(*) AS cnt FROM menu_items
+    WHERE status = 'active' AND (is_deleted = FALSE OR is_deleted IS NULL)
+
+# --- Multi-hop and ordering ---
+
+- question: "For each supplier, how many distinct brand items do they supply via purchasing info? Show supplier name and count, ordered by count descending. Only suppliers with at least one item."
+  category: multi_hop
+  reference_query: |
+    SELECT s.name, COUNT(DISTINCT pi.brand_item_id) AS cnt
+    FROM suppliers s
+    INNER JOIN brand_item_purchasing_info pi ON pi.supplier_id = s.id
+    GROUP BY s.id, s.name
+    ORDER BY cnt DESC
+
+- question: "What is the average number of ingredients per batch recipe? One row, one number."
+  category: business_concept
+  reference_query: |
+    SELECT AVG(ing_cnt)::DECIMAL(10,2) AS avg_ingredients FROM (
+      SELECT batch_recipe_id, COUNT(*) AS ing_cnt
+      FROM batch_recipe_ingredients
+      GROUP BY batch_recipe_id
+    ) t
+
+- question: "How many brand items appear as an ingredient in at least one menu item? Single number."
+  category: multi_hop
+  reference_query: |
+    SELECT COUNT(DISTINCT brand_item_id) AS cnt FROM menu_ingredients
+
+# --- Discriminator: easy to get wrong without annotations ---
+
+- question: "How many branches have at least one active menu item? Count branches, not menu items."
+  category: junction
+  reference_query: |
+    SELECT COUNT(DISTINCT oim.branch_id) AS cnt
+    FROM order_items_to_menu_items oim
+    INNER JOIN menu_items mi ON mi.id = oim.menu_item_id
+    WHERE mi.status = 'active'
+      AND (mi.is_deleted = FALSE OR mi.is_deleted IS NULL)
+      AND oim.branch_id IS NOT NULL
+
+# --- Complex / multi-step: multiple hops, junctions, and business concepts ---
+
+- question: "Which supplied items that have purchasing info are also used as an ingredient in at least one batch recipe? List their IDs only, one per row, ordered by ID."
+  category: multi_hop
+  reference_query: |
+    SELECT DISTINCT bi.id
+    FROM brand_items bi
+    WHERE bi.item_type = 'supplied_item'
+    AND EXISTS (SELECT 1 FROM brand_item_purchasing_info pi WHERE pi.brand_item_id = bi.id)
+    AND EXISTS (SELECT 1 FROM batch_recipe_ingredients bri WHERE bri.ingredient_brand_item_id = bi.id)
+    ORDER BY bi.id
+
+- question: "For each branch, show branch name, the count of active menu items at that branch, and the count of brand items stocked at that branch. Only include branches that have at least one menu item or one brand item. Order by branch name."
+  category: junction
+  reference_query: |
+    SELECT b.name,
+      COUNT(DISTINCT mib.menu_item_id) AS menu_item_count,
+      COUNT(DISTINCT bib.brand_item_id) AS brand_item_count
+    FROM branches b
+    LEFT JOIN menu_item_branches mib ON b.id = mib.branch_id
+      AND EXISTS (SELECT 1 FROM menu_items mi WHERE mi.id = mib.menu_item_id AND mi.status = 'active' AND (mi.is_deleted = FALSE OR mi.is_deleted IS NULL))
+    LEFT JOIN brand_item_branches bib ON b.id = bib.branch_id
+    GROUP BY b.id, b.name
+    HAVING COUNT(DISTINCT mib.menu_item_id) > 0 OR COUNT(DISTINCT bib.brand_item_id) > 0
+    ORDER BY b.name
+
+- question: "Which batch items are used as ingredients in the most menu items? List batch item name (recipe_name from batch_recipes) and the number of menu items, top 5 by count descending."
+  category: business_concept
+  reference_query: |
+    SELECT br.recipe_name, COUNT(DISTINCT mi.menu_item_id) AS menu_item_count
+    FROM batch_recipes br
+    INNER JOIN menu_ingredients mi ON mi.brand_item_id = br.brand_item_id
+    GROUP BY br.brand_item_id, br.recipe_name
+    ORDER BY menu_item_count DESC
+    LIMIT 5
+
+- question: "How many distinct suppliers supply at least one ingredient (via purchasing info) that is used in a batch recipe? Single number."
+  category: multi_hop
+  reference_query: |
+    SELECT COUNT(DISTINCT pi.supplier_id) AS cnt
+    FROM brand_item_purchasing_info pi
+    INNER JOIN batch_recipe_ingredients bri ON bri.ingredient_brand_item_id = pi.brand_item_id
+
+- question: "Which active menu items use no batch-made ingredients? List menu item name only, ordered by name. (Batch-made means the ingredient is a batch_item.)"
+  category: conditional
+  reference_query: |
+    SELECT mi.name
+    FROM menu_items mi
+    WHERE mi.status = 'active' AND (mi.is_deleted = FALSE OR mi.is_deleted IS NULL)
+    AND NOT EXISTS (
+      SELECT 1 FROM menu_ingredients ming
+      INNER JOIN brand_items bi ON bi.id = ming.brand_item_id AND bi.item_type = 'batch_item'
+      WHERE ming.menu_item_id = mi.id
+    )
+    ORDER BY mi.name
+
+- question: "Which branches have at least one active menu item and also stock at least one brand item that is used as an ingredient in that same menu item? List branch name only, ordered by name."
+  category: multi_hop
+  reference_query: |
+    SELECT DISTINCT b.name
+    FROM branches b
+    INNER JOIN menu_item_branches mib ON b.id = mib.branch_id
+    INNER JOIN menu_items mi ON mi.id = mib.menu_item_id AND mi.status = 'active' AND (mi.is_deleted = FALSE OR mi.is_deleted IS NULL)
+    INNER JOIN menu_ingredients ming ON ming.menu_item_id = mi.id
+    INNER JOIN brand_item_branches bib ON bib.brand_item_id = ming.brand_item_id AND bib.branch_id = b.id
+    ORDER BY b.name
+
+# --- Misc
+
+- question: "Show me my sales for yesterday vs the day before?"
+  category: misc
+  reference_query: |
+    SELECT
+      DATE(HOUR) AS sales_date,
+      SUM(sales_total) AS total_sales
+    FROM
+      sales_hourly
+    WHERE
+      DATE(HOUR) IN (CURRENT_DATE - INTERVAL '1' DAY, CURRENT_DATE - INTERVAL '2' DAY)
+    GROUP BY
+      DATE(HOUR)
+    ORDER BY
+      sales_date;
+
+- question: "What are my sales forecasts for the next 7 days?"
+  category: misc
+  reference_query: |
+    SELECT
+      CAST(forecast_time AS DATE) AS forecast_date,,
+      SUM(sales_total) AS total_sales_cents
+    FROM
+      sales_forecast
+    WHERE
+      forecast_time >= CURRENT_DATE
+      AND forecast_time < CURRENT_DATE + INTERVAL '7' DAY
+    GROUP BY
+      CAST(forecast_time AS DATE) AS forecast_date,
+    ORDER BY
+      forecast_date;
+
+# --- Intent / playbook (vague operator questions)
+# These exercise the analytical playbook and situation → behaviour → problems → recommendation shape.
+# No single reference query; validate is permissive so we can run and inspect behaviour.
+
+- question: "Why do I keep wasting so much stuff?"
+  category: intent_playbook
+  reference_query: |
+    SELECT 1;

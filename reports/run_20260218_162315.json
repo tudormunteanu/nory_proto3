@@ -1,0 +1,185 @@
+{
+  "runs_count": 10,
+  "cases": [
+    {
+      "question": "Which supplied items have zero purchasing info? List their IDs only, one per row.",
+      "category": "conditional",
+      "runs": [
+        {
+          "run": 1,
+          "variant_a": {
+            "passed": true,
+            "sql": [
+              "SELECT bi.id FROM brand_items bi WHERE bi.item_type = 'supplied_item' AND NOT EXISTS (SELECT 1 FROM brand_item_purchasing_info pi WHERE pi.brand_item_id = bi.id);"
+            ]
+          },
+          "variant_b": {
+            "passed": false,
+            "sql": [
+              "SELECT bi.id FROM brand_items bi WHERE bi.item_type = 'supplied_item' AND bi.is_active = TRUE AND bi.is_deleted = FALSE AND NOT EXISTS (SELECT 1 FROM brand_item_purchasing_info pi WHERE pi.brand_item_id = bi.id) ORDER BY bi.id;",
+              "SELECT bi.id FROM brand_items bi WHERE bi.item_type = 'supplied_item' AND NOT EXISTS (SELECT 1 FROM brand_item_purchasing_info pi WHERE pi.brand_item_id = bi.id) ORDER BY bi.id;",
+              "SELECT DISTINCT pi.brand_item_id FROM brand_item_purchasing_info pi WHERE pi.price = 0 OR pi.price_including_tax = 0 ORDER BY pi.brand_item_id;",
+              "SELECT bi.id, bi.item_type FROM brand_items bi WHERE bi.id IN ('627a53d25904d382886586af','634024a95a9f57c6bb0bfe29','6408946553da6c6e65af1dc8','6408946753da6c6e65af1e3e');"
+            ]
+          }
+        },
+        {
+          "run": 2,
+          "variant_a": {
+            "passed": true,
+            "sql": [
+              "SELECT bi.id\nFROM brand_items bi\nWHERE bi.item_type = 'supplied_item'\n  AND NOT EXISTS (\n    SELECT 1 FROM brand_item_purchasing_info pi WHERE pi.brand_item_id = bi.id\n  )\nORDER BY bi.id;"
+            ]
+          },
+          "variant_b": {
+            "passed": false,
+            "sql": [
+              "SELECT bi.id FROM brand_items bi WHERE bi.item_type = 'supplied_item' AND bi.is_active = TRUE AND bi.is_deleted = FALSE AND NOT EXISTS (SELECT 1 FROM brand_item_purchasing_info pi WHERE pi.brand_item_id = bi.id);",
+              "SELECT bi.id FROM brand_items bi WHERE bi.item_type = 'supplied_item' AND NOT EXISTS (SELECT 1 FROM brand_item_purchasing_info pi WHERE pi.brand_item_id = bi.id);",
+              "SELECT COUNT(*) AS total_supplied FROM brand_items WHERE item_type = 'supplied_item';",
+              "SELECT COUNT(DISTINCT pi.brand_item_id) AS with_info FROM brand_item_purchasing_info pi JOIN brand_items bi ON pi.brand_item_id = bi.id WHERE bi.item_type = 'supplied_item';"
+            ]
+          }
+        },
+        {
+          "run": 3,
+          "variant_a": {
+            "passed": false,
+            "sql": [
+              "SELECT bi.id FROM brand_items bi LEFT JOIN brand_item_purchasing_info pi ON bi.id = pi.brand_item_id WHERE bi.item_type = 'supplied_item' AND pi.id IS NULL;",
+              "SELECT COUNT(*) AS cnt FROM brand_items WHERE item_type = 'supplied_item';",
+              "SELECT bi.id FROM brand_items bi JOIN brand_item_purchasing_info pi ON bi.id = pi.brand_item_id WHERE bi.item_type='supplied_item' LIMIT 5;"
+            ]
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT bi.id\nFROM brand_items bi\nWHERE bi.item_type = 'supplied_item'\n  AND bi.is_active = TRUE AND bi.is_deleted = FALSE\n  AND NOT EXISTS (\n    SELECT 1 FROM brand_item_purchasing_info bpi WHERE bpi.brand_item_id = bi.id\n  )\nORDER BY bi.id;",
+              "SELECT bi.id\nFROM brand_items bi\nWHERE bi.item_type = 'supplied_item'\n  AND bi.is_deleted = FALSE\n  AND NOT EXISTS (\n    SELECT 1 FROM brand_item_purchasing_info bpi WHERE bpi.brand_item_id = bi.id\n  )\nORDER BY bi.id;"
+            ]
+          }
+        },
+        {
+          "run": 4,
+          "variant_a": {
+            "passed": false,
+            "sql": [
+              "SELECT bi.id\nFROM brand_items bi\nWHERE bi.item_type = 'supplied_item'\n  AND NOT EXISTS (\n    SELECT 1 FROM brand_item_purchasing_info pi WHERE pi.brand_item_id = bi.id\n  )\nORDER BY bi.id;",
+              "SELECT COUNT(*) as total_supplied FROM brand_items WHERE item_type='supplied_item';",
+              "SELECT COUNT(DISTINCT pi.brand_item_id) as with_purchasing FROM brand_item_purchasing_info pi JOIN brand_items bi ON pi.brand_item_id = bi.id WHERE bi.item_type='supplied_item';"
+            ]
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT bi.id\nFROM brand_items bi\nLEFT JOIN brand_item_purchasing_info pi ON pi.brand_item_id = bi.id\nWHERE bi.item_type = 'supplied_item'\n  AND bi.is_active = TRUE AND bi.is_deleted = FALSE\n  AND pi.id IS NULL\nORDER BY bi.id;",
+              "SELECT bi.id\nFROM brand_items bi\nLEFT JOIN brand_item_purchasing_info pi ON pi.brand_item_id = bi.id\nWHERE bi.item_type = 'supplied_item'\n  AND bi.is_deleted = FALSE\n  AND pi.id IS NULL\nORDER BY bi.id;",
+              "SELECT bi.id\nFROM brand_items bi\nLEFT JOIN brand_item_purchasing_info pi ON pi.brand_item_id = bi.id\nWHERE bi.item_type = 'supplied_item'\n  AND pi.id IS NULL\nORDER BY bi.id;",
+              "SELECT DISTINCT bi.id\nFROM brand_items bi\nLEFT JOIN brand_item_purchasing_info pi ON pi.brand_item_id = bi.id\nWHERE bi.item_type = 'supplied_item'\n  AND (pi.price IS NULL AND pi.price_including_tax IS NULL)\n  AND NOT EXISTS (\n    SELECT 1 FROM brand_item_purchasing_info pi2\n    WHERE pi2.brand_item_id = bi.id AND (pi2.price IS NOT NULL OR pi2.price_including_tax IS NOT NULL)\n  )\nORDER BY bi.id;"
+            ]
+          }
+        },
+        {
+          "run": 5,
+          "variant_a": {
+            "passed": true,
+            "sql": [
+              "SELECT bi.id\nFROM brand_items bi\nLEFT JOIN brand_item_purchasing_info pi ON bi.id = pi.brand_item_id\nWHERE bi.item_type = 'supplied_item'\n  AND pi.id IS NULL\n  AND bi.is_deleted = FALSE;",
+              "SELECT bi.id\nFROM brand_items bi\nLEFT JOIN brand_item_purchasing_info pi ON bi.id = pi.brand_item_id\nWHERE bi.item_type = 'supplied_item'\n  AND pi.id IS NULL;"
+            ]
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT bi.id\nFROM brand_items bi\nLEFT JOIN brand_item_purchasing_info bpi ON bi.id = bpi.brand_item_id\nWHERE bi.item_type = 'supplied_item'\n  AND bi.is_active = TRUE AND bi.is_deleted = FALSE\n  AND bpi.id IS NULL\nORDER BY bi.id;"
+            ]
+          }
+        },
+        {
+          "run": 6,
+          "variant_a": {
+            "passed": true,
+            "sql": [
+              "SELECT bi.id\nFROM brand_items bi\nLEFT JOIN brand_item_purchasing_info pi ON bi.id = pi.brand_item_id\nWHERE bi.item_type = 'supplied_item'\n  AND pi.id IS NULL;",
+              "SELECT bi.id\nFROM brand_items bi\nLEFT JOIN brand_item_purchasing_info pi ON bi.id = pi.brand_item_id\nWHERE bi.item_type = 'supplied_item'\n  AND bi.is_active = TRUE\n  AND bi.is_deleted = FALSE\n  AND pi.id IS NULL;"
+            ]
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT bi.id\nFROM brand_items bi\nWHERE bi.item_type = 'supplied_item'\n  AND bi.is_active = TRUE\n  AND bi.is_deleted = FALSE\n  AND NOT EXISTS (\n    SELECT 1 FROM brand_item_purchasing_info pi WHERE pi.brand_item_id = bi.id\n  )\nORDER BY bi.id;"
+            ]
+          }
+        },
+        {
+          "run": 7,
+          "variant_a": {
+            "passed": true,
+            "sql": [
+              "SELECT bi.id FROM brand_items bi WHERE bi.item_type = 'supplied_item' AND NOT EXISTS (SELECT 1 FROM brand_item_purchasing_info pi WHERE pi.brand_item_id = bi.id);"
+            ]
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT id FROM brand_items WHERE item_type = 'supplied_item' AND is_active = TRUE AND is_deleted = FALSE AND id NOT IN (SELECT DISTINCT brand_item_id FROM brand_item_purchasing_info);",
+              "SELECT id FROM brand_items WHERE item_type = 'supplied_item' AND is_deleted = FALSE AND id NOT IN (SELECT DISTINCT brand_item_id FROM brand_item_purchasing_info);"
+            ]
+          }
+        },
+        {
+          "run": 8,
+          "variant_a": {
+            "passed": false,
+            "sql": [
+              "SELECT bi.id FROM brand_items bi WHERE bi.item_type = 'supplied_item' AND NOT EXISTS (SELECT 1 FROM brand_item_purchasing_info pip WHERE pip.brand_item_id = bi.id);",
+              "SELECT COUNT(*) AS cnt FROM brand_items WHERE item_type = 'supplied_item';",
+              "SELECT COUNT(DISTINCT pip.brand_item_id) AS cnt FROM brand_item_purchasing_info pip JOIN brand_items bi ON bi.id = pip.brand_item_id WHERE bi.item_type = 'supplied_item';"
+            ]
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT bi.id\nFROM brand_items bi\nLEFT JOIN brand_item_purchasing_info pi ON pi.brand_item_id = bi.id\nWHERE bi.item_type = 'supplied_item'\n  AND bi.is_active = TRUE AND bi.is_deleted = FALSE\n  AND pi.id IS NULL;",
+              "SELECT bi.id\nFROM brand_items bi\nLEFT JOIN brand_item_purchasing_info pi ON pi.brand_item_id = bi.id\nWHERE bi.item_type = 'supplied_item'\n  AND pi.id IS NULL;"
+            ]
+          }
+        },
+        {
+          "run": 9,
+          "variant_a": {
+            "passed": false,
+            "sql": [
+              "SELECT bi.id FROM brand_items bi WHERE bi.item_type = 'supplied_item' AND NOT EXISTS (SELECT 1 FROM brand_item_purchasing_info bip WHERE bip.brand_item_id = bi.id);",
+              "SELECT bi.id, bi.item_type FROM brand_items bi LEFT JOIN brand_item_purchasing_info bip ON bi.id = bip.brand_item_id WHERE bip.id IS NULL LIMIT 10;",
+              "SELECT COUNT(*) AS total_supplied FROM brand_items WHERE item_type='supplied_item';",
+              "SELECT COUNT(DISTINCT bi.id) AS supplied_with_info FROM brand_items bi JOIN brand_item_purchasing_info bip ON bi.id = bip.brand_item_id WHERE bi.item_type='supplied_item';"
+            ]
+          },
+          "variant_b": {
+            "passed": false,
+            "sql": [
+              "SELECT bi.id FROM brand_items bi WHERE bi.item_type = 'supplied_item' AND NOT EXISTS (SELECT 1 FROM brand_item_purchasing_info pi WHERE pi.brand_item_id = bi.id)",
+              "SELECT COUNT(*) AS total_supplied FROM brand_items WHERE item_type = 'supplied_item'"
+            ]
+          }
+        },
+        {
+          "run": 10,
+          "variant_a": {
+            "passed": true,
+            "sql": [
+              "SELECT bi.id FROM brand_items bi LEFT JOIN brand_item_purchasing_info pi ON bi.id = pi.brand_item_id WHERE bi.item_type = 'supplied_item' AND pi.id IS NULL;"
+            ]
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT id FROM brand_items WHERE item_type = 'supplied_item' AND is_active = TRUE AND is_deleted = FALSE AND id NOT IN (SELECT DISTINCT brand_item_id FROM brand_item_purchasing_info);"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

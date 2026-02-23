@@ -1,0 +1,579 @@
+{
+  "runs_count": 3,
+  "cases": [
+    {
+      "question": "How many brand items are stocked at each branch? Return exactly branch name and the count of brand items, one row per branch.",
+      "category": "junction",
+      "runs": [
+        {
+          "run": 1,
+          "variant_a": {
+            "passed": true,
+            "sql": [
+              "SELECT b.name AS branch_name, COUNT(DISTINCT bib.brand_item_id) AS brand_item_count\nFROM branches b\nLEFT JOIN brand_item_branches bib ON b.id = bib.branch_id\nLEFT JOIN brand_items bi ON bib.brand_item_id = bi.id AND bi.is_active = TRUE AND bi.is_deleted = FALSE\nGROUP BY b.name\nORDER BY b.name;"
+            ]
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT b.name AS branch_name, COUNT(DISTINCT bib.brand_item_id) AS brand_item_count\nFROM branches b\nJOIN brand_item_branches bib ON b.id = bib.branch_id\nJOIN brand_items bi ON bib.brand_item_id = bi.id\nWHERE b.is_deleted = FALSE\n  AND bi.is_active = TRUE\n  AND bi.is_deleted = FALSE\nGROUP BY b.name\nORDER BY b.name;"
+            ]
+          }
+        },
+        {
+          "run": 2,
+          "variant_a": {
+            "passed": true,
+            "sql": [
+              "SELECT b.name AS branch_name, COUNT(DISTINCT bib.brand_item_id) AS brand_item_count\nFROM branches b\nLEFT JOIN brand_item_branches bib ON b.id = bib.branch_id\nLEFT JOIN brand_items bi ON bib.brand_item_id = bi.id AND bi.is_active = true AND bi.is_deleted = false\nGROUP BY b.name\nORDER BY b.name;"
+            ]
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT b.name AS branch_name, COUNT(DISTINCT bi.id) AS brand_item_count\nFROM branches b\nJOIN brand_item_branches bib ON bib.branch_id = b.id\nJOIN brand_items bi ON bi.id = bib.brand_item_id\nWHERE bi.is_active = TRUE AND bi.is_deleted = FALSE\nGROUP BY b.name\nORDER BY b.name;"
+            ]
+          }
+        },
+        {
+          "run": 3,
+          "variant_a": {
+            "passed": true,
+            "sql": [
+              "SELECT b.name AS branch_name, COUNT(DISTINCT bib.brand_item_id) AS brand_item_count\nFROM branches b\nLEFT JOIN brand_item_branches bib ON b.id = bib.branch_id\nLEFT JOIN brand_items bi ON bib.brand_item_id = bi.id AND bi.is_deleted = false\nGROUP BY b.name\nORDER BY b.name;"
+            ]
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT b.name AS branch_name, COUNT(DISTINCT bi.id) AS brand_item_count\nFROM branches b\nLEFT JOIN brand_item_branches bib ON bib.branch_id = b.id\nLEFT JOIN brand_items bi ON bi.id = bib.brand_item_id AND bi.is_active = TRUE AND bi.is_deleted = FALSE\nGROUP BY b.name\nORDER BY b.name;"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "question": "Which suppliers deliver to more than one branch? Give supplier name and the number of branches they deliver to. Only include suppliers with more than one branch.",
+      "category": "junction",
+      "runs": [
+        {
+          "run": 1,
+          "variant_a": {
+            "passed": true,
+            "sql": [
+              "SELECT s.name AS supplier_name, COUNT(sb.branch_id) AS branch_count\nFROM suppliers s\nJOIN supplier_branches sb ON s.id = sb.supplier_id\nGROUP BY s.id, s.name\nHAVING COUNT(sb.branch_id) > 1\nORDER BY branch_count DESC;"
+            ]
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT s.name AS supplier_name, COUNT(DISTINCT sb.branch_id) AS branch_count\nFROM suppliers s\nJOIN supplier_branches sb ON s.id = sb.supplier_id\nWHERE s.is_deleted = FALSE\nGROUP BY s.id, s.name\nHAVING COUNT(DISTINCT sb.branch_id) > 1\nORDER BY branch_count DESC;"
+            ]
+          }
+        },
+        {
+          "run": 2,
+          "variant_a": {
+            "passed": true,
+            "sql": [
+              "SELECT s.name AS supplier_name, COUNT(sb.branch_id) AS branch_count\nFROM suppliers s\nJOIN supplier_branches sb ON s.id = sb.supplier_id\nGROUP BY s.id, s.name\nHAVING COUNT(sb.branch_id) > 1\nORDER BY branch_count DESC;"
+            ]
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT s.name, COUNT(DISTINCT sb.branch_id) AS branch_count\nFROM suppliers s\nJOIN supplier_branches sb ON s.id = sb.supplier_id\nWHERE s.is_deleted = FALSE\nGROUP BY s.id, s.name\nHAVING COUNT(DISTINCT sb.branch_id) > 1\nORDER BY branch_count DESC;"
+            ]
+          }
+        },
+        {
+          "run": 3,
+          "variant_a": {
+            "passed": true,
+            "sql": [
+              "SELECT s.name AS supplier_name, COUNT(DISTINCT sb.branch_id) AS branch_count\nFROM suppliers s\nJOIN supplier_branches sb ON s.id = sb.supplier_id\nGROUP BY s.id, s.name\nHAVING COUNT(DISTINCT sb.branch_id) > 1\nORDER BY branch_count DESC;"
+            ]
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT s.name AS supplier_name, COUNT(DISTINCT sb.branch_id) AS branch_count\nFROM suppliers s\nJOIN supplier_branches sb ON s.id = sb.supplier_id\nGROUP BY s.id, s.name\nHAVING COUNT(DISTINCT sb.branch_id) > 1\nORDER BY branch_count DESC;"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "question": "How many brand items are batch items (i.e. have a batch recipe)? Give a single number.",
+      "category": "conditional",
+      "runs": [
+        {
+          "run": 1,
+          "variant_a": {
+            "passed": true,
+            "sql": [
+              "SELECT COUNT(*) AS batch_item_count FROM brand_items bi JOIN batch_recipes br ON bi.id = br.brand_item_id WHERE bi.item_type = 'batch_item';"
+            ]
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT COUNT(*) AS batch_item_count FROM brand_items WHERE item_type = 'batch_item';"
+            ]
+          }
+        },
+        {
+          "run": 2,
+          "variant_a": {
+            "passed": true,
+            "sql": [
+              "SELECT COUNT(*) AS batch_item_count FROM brand_items bi JOIN batch_recipes br ON bi.id = br.brand_item_id;"
+            ]
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT COUNT(*) AS batch_item_count FROM brand_items WHERE item_type = 'batch_item' AND id IN (SELECT brand_item_id FROM batch_recipes);"
+            ]
+          }
+        },
+        {
+          "run": 3,
+          "variant_a": {
+            "passed": true,
+            "sql": [
+              "SELECT COUNT(*) AS batch_item_count FROM brand_items bi WHERE EXISTS (SELECT 1 FROM batch_recipes br WHERE br.brand_item_id = bi.id);"
+            ]
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT COUNT(DISTINCT bi.id) AS batch_item_count\nFROM brand_items bi\nJOIN batch_recipes br ON br.brand_item_id = bi.id\nWHERE bi.item_type = 'batch_item' AND bi.is_active = TRUE AND bi.is_deleted = FALSE;"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "question": "How many supplied items have at least one purchasing info row? Single number.",
+      "category": "conditional",
+      "runs": [
+        {
+          "run": 1,
+          "variant_a": {
+            "passed": true,
+            "sql": [
+              "SELECT COUNT(DISTINCT bi.id) AS cnt FROM brand_items bi JOIN brand_item_purchasing_info bip ON bi.id = bip.brand_item_id WHERE bi.item_type = 'supplied_item';"
+            ]
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT COUNT(DISTINCT bi.id) AS supplied_items_with_purchasing_info\nFROM brand_items bi\nJOIN brand_item_purchasing_info bpi ON bpi.brand_item_id = bi.id\nWHERE bi.item_type = 'supplied_item' AND bi.is_active = TRUE AND bi.is_deleted = FALSE;"
+            ]
+          }
+        },
+        {
+          "run": 2,
+          "variant_a": {
+            "passed": true,
+            "sql": [
+              "SELECT COUNT(DISTINCT bi.id) AS supplied_items_with_purchasing_info\nFROM brand_items bi\nJOIN brand_item_purchasing_info pi ON bi.id = pi.brand_item_id\nWHERE bi.item_type = 'supplied_item';"
+            ]
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT COUNT(DISTINCT bi.id) AS cnt FROM brand_items bi JOIN brand_item_purchasing_info p ON bi.id = p.brand_item_id WHERE bi.item_type = 'supplied_item' AND bi.is_active = TRUE AND bi.is_deleted = FALSE;"
+            ]
+          }
+        },
+        {
+          "run": 3,
+          "variant_a": {
+            "passed": true,
+            "sql": [
+              "SELECT COUNT(DISTINCT bi.id) AS supplied_items_with_purchasing_info\nFROM brand_items bi\nJOIN brand_item_purchasing_info bip ON bi.id = bip.brand_item_id\nWHERE bi.item_type = 'supplied_item';"
+            ]
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT COUNT(DISTINCT bi.id) AS supplied_items_with_purchasing_info\nFROM brand_items bi\nJOIN brand_item_purchasing_info bipi ON bipi.brand_item_id = bi.id\nWHERE bi.item_type = 'supplied_item' AND bi.is_deleted = FALSE;"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "question": "Which supplied items have zero purchasing info? List their IDs only, one per row.",
+      "category": "conditional",
+      "runs": [
+        {
+          "run": 1,
+          "variant_a": {
+            "passed": false,
+            "sql": [
+              "SELECT bi.id FROM brand_items bi WHERE bi.item_type = 'supplied_item' AND NOT EXISTS (SELECT 1 FROM brand_item_purchasing_info pi WHERE pi.brand_item_id = bi.id);",
+              "SELECT COUNT(*) AS total_supplied FROM brand_items WHERE item_type='supplied_item';",
+              "SELECT COUNT(DISTINCT bi.id) AS with_purchasing FROM brand_items bi JOIN brand_item_purchasing_info pi ON pi.brand_item_id = bi.id WHERE bi.item_type='supplied_item';"
+            ],
+            "mismatch": {
+              "type": "row_count",
+              "expected": 0,
+              "actual": 1
+            }
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT bi.id\nFROM brand_items bi\nWHERE bi.item_type = 'supplied_item'\n  AND NOT EXISTS (\n    SELECT 1 FROM brand_item_purchasing_info pi WHERE pi.brand_item_id = bi.id\n  )\nORDER BY bi.id;"
+            ]
+          }
+        },
+        {
+          "run": 2,
+          "variant_a": {
+            "passed": true,
+            "sql": [
+              "SELECT bi.id FROM brand_items bi WHERE bi.item_type = 'supplied_item' AND NOT EXISTS (SELECT 1 FROM brand_item_purchasing_info pi WHERE pi.brand_item_id = bi.id);"
+            ]
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT id FROM brand_items WHERE item_type = 'supplied_item' AND is_deleted = FALSE AND id NOT IN (SELECT DISTINCT brand_item_id FROM brand_item_purchasing_info);"
+            ]
+          }
+        },
+        {
+          "run": 3,
+          "variant_a": {
+            "passed": true,
+            "sql": [
+              "SELECT id FROM brand_items WHERE item_type = 'supplied_item' AND id NOT IN (SELECT DISTINCT brand_item_id FROM brand_item_purchasing_info) ORDER BY id;"
+            ]
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT bi.id\nFROM brand_items bi\nLEFT JOIN brand_item_purchasing_info pi ON bi.id = pi.brand_item_id\nWHERE bi.item_type = 'supplied_item'\n  AND bi.is_active = TRUE AND bi.is_deleted = FALSE\n  AND pi.id IS NULL\nORDER BY bi.id;",
+              "SELECT bi.id\nFROM brand_items bi\nLEFT JOIN brand_item_purchasing_info pi ON bi.id = pi.brand_item_id\nWHERE bi.item_type = 'supplied_item'\n  AND bi.is_deleted = FALSE\n  AND pi.id IS NULL\nORDER BY bi.id;"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "question": "How many brand items are currently active and not deleted? One number.",
+      "category": "soft_delete",
+      "runs": [
+        {
+          "run": 1,
+          "variant_a": {
+            "passed": true,
+            "sql": [
+              "SELECT COUNT(*) AS active_not_deleted FROM brand_items WHERE is_active = TRUE AND is_deleted = FALSE;"
+            ]
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT COUNT(*) AS active_brand_items FROM brand_items WHERE is_active = TRUE AND is_deleted = FALSE;"
+            ]
+          }
+        },
+        {
+          "run": 2,
+          "variant_a": {
+            "passed": true,
+            "sql": [
+              "SELECT COUNT(*) AS active_not_deleted FROM brand_items WHERE is_active = TRUE AND is_deleted = FALSE;"
+            ]
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT COUNT(*) AS active_brand_items FROM brand_items WHERE is_active = TRUE AND is_deleted = FALSE;"
+            ]
+          }
+        },
+        {
+          "run": 3,
+          "variant_a": {
+            "passed": true,
+            "sql": [
+              "SELECT COUNT(*) AS active_not_deleted_count FROM brand_items WHERE is_active = TRUE AND is_deleted = FALSE;"
+            ]
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT COUNT(*) AS active_brand_items FROM brand_items WHERE is_active = TRUE AND is_deleted = FALSE;"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "question": "How many menu items are active and not deleted? One number.",
+      "category": "soft_delete",
+      "runs": [
+        {
+          "run": 1,
+          "variant_a": {
+            "passed": true,
+            "sql": [
+              "SELECT COUNT(*) AS active_not_deleted FROM menu_items WHERE status = 'active' AND is_deleted = FALSE;"
+            ]
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT COUNT(*) AS active_menu_items FROM menu_items WHERE status = 'active' AND is_deleted = FALSE;"
+            ]
+          }
+        },
+        {
+          "run": 2,
+          "variant_a": {
+            "passed": true,
+            "sql": [
+              "SELECT COUNT(*) AS active_count FROM menu_items WHERE status = 'active' AND is_deleted = FALSE;"
+            ]
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT COUNT(*) AS active_menu_items FROM menu_items WHERE status = 'active' AND is_deleted = FALSE;"
+            ]
+          }
+        },
+        {
+          "run": 3,
+          "variant_a": {
+            "passed": true,
+            "sql": [
+              "SELECT COUNT(*) AS active_not_deleted_count FROM menu_items WHERE status = 'active' AND is_deleted = FALSE;"
+            ]
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT COUNT(*) AS active_count FROM menu_items WHERE status = 'active' AND is_deleted = FALSE;"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "question": "For each supplier, how many distinct brand items do they supply via purchasing info? Show supplier name and count, ordered by count descending. Only suppliers with at least one item.",
+      "category": "multi_hop",
+      "runs": [
+        {
+          "run": 1,
+          "variant_a": {
+            "passed": true,
+            "sql": [
+              "SELECT s.name AS supplier_name, COUNT(DISTINCT bip.brand_item_id) AS item_count\nFROM suppliers s\nJOIN brand_item_purchasing_info bip ON s.id = bip.supplier_id\nGROUP BY s.id, s.name\nHAVING COUNT(DISTINCT bip.brand_item_id) > 0\nORDER BY item_count DESC;"
+            ]
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT s.name AS supplier_name, COUNT(DISTINCT bipp.brand_item_id) AS item_count\nFROM brand_item_purchasing_info bipp\nJOIN suppliers s ON s.id = bipp.supplier_id\nGROUP BY s.name\nHAVING COUNT(DISTINCT bipp.brand_item_id) > 0\nORDER BY item_count DESC;"
+            ]
+          }
+        },
+        {
+          "run": 2,
+          "variant_a": {
+            "passed": true,
+            "sql": [
+              "SELECT s.name AS supplier_name, COUNT(DISTINCT bip.brand_item_id) AS distinct_item_count\nFROM brand_item_purchasing_info bip\nJOIN suppliers s ON bip.supplier_id = s.id\nGROUP BY s.id, s.name\nHAVING COUNT(DISTINCT bip.brand_item_id) > 0\nORDER BY distinct_item_count DESC;"
+            ]
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT s.name AS supplier_name, COUNT(DISTINCT bipi.brand_item_id) AS item_count\nFROM brand_item_purchasing_info bipi\nJOIN suppliers s ON s.id = bipi.supplier_id\nGROUP BY s.name\nHAVING COUNT(DISTINCT bipi.brand_item_id) > 0\nORDER BY item_count DESC;"
+            ]
+          }
+        },
+        {
+          "run": 3,
+          "variant_a": {
+            "passed": true,
+            "sql": [
+              "SELECT s.name AS supplier_name, COUNT(DISTINCT bip.brand_item_id) AS distinct_brand_items\nFROM suppliers s\nJOIN brand_item_purchasing_info bip ON s.id = bip.supplier_id\nGROUP BY s.id, s.name\nHAVING COUNT(DISTINCT bip.brand_item_id) > 0\nORDER BY distinct_brand_items DESC;"
+            ]
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT s.name AS supplier_name, COUNT(DISTINCT bipi.brand_item_id) AS item_count\nFROM brand_item_purchasing_info bipi\nJOIN suppliers s ON s.id = bipi.supplier_id\nGROUP BY s.name\nHAVING COUNT(DISTINCT bipi.brand_item_id) > 0\nORDER BY item_count DESC;"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "question": "What is the average number of ingredients per batch recipe? One row, one number.",
+      "category": "business_concept",
+      "runs": [
+        {
+          "run": 1,
+          "variant_a": {
+            "passed": false,
+            "sql": [
+              "SELECT AVG(ing_cnt)::DECIMAL(10,2) AS average_ingredients_per_batch_recipe FROM (SELECT batch_recipe_id, COUNT(*) AS ing_cnt FROM batch_recipe_ingredients GROUP BY batch_recipe_id) t;"
+            ],
+            "mismatch": {
+              "type": "value",
+              "expected": 3.666667,
+              "actual": 3.67
+            }
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT AVG(ingredient_count) AS avg_ingredients\nFROM (\n    SELECT br.brand_item_id, COUNT(bri.id) AS ingredient_count\n    FROM batch_recipes br\n    JOIN brand_items bi ON bi.id = br.brand_item_id\n        AND bi.is_active = TRUE AND bi.is_deleted = FALSE\n    LEFT JOIN batch_recipe_ingredients bri ON bri.batch_recipe_id = br.brand_item_id\n    GROUP BY br.brand_item_id\n) sub;"
+            ]
+          }
+        },
+        {
+          "run": 2,
+          "variant_a": {
+            "passed": true,
+            "sql": [
+              "SELECT AVG(ingredient_count) AS avg_ingredients_per_recipe FROM (\n  SELECT br.brand_item_id, COUNT(bri.id) AS ingredient_count\n  FROM batch_recipes br\n  LEFT JOIN batch_recipe_ingredients bri ON br.brand_item_id = bri.batch_recipe_id\n  GROUP BY br.brand_item_id\n) t;"
+            ]
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT AVG(ingredient_count) AS avg_ingredients_per_batch_recipe FROM (SELECT batch_recipe_id, COUNT(*) AS ingredient_count FROM batch_recipe_ingredients GROUP BY batch_recipe_id) sub;"
+            ]
+          }
+        },
+        {
+          "run": 3,
+          "variant_a": {
+            "passed": true,
+            "sql": [
+              "SELECT AVG(ingredient_count) AS avg_ingredients_per_recipe FROM (\n    SELECT batch_recipe_id, COUNT(*) AS ingredient_count\n    FROM batch_recipe_ingredients\n    GROUP BY batch_recipe_id\n) sub;"
+            ]
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT AVG(ingredient_count) AS avg_ingredients_per_batch_recipe\nFROM (\n  SELECT batch_recipe_id, COUNT(*) AS ingredient_count\n  FROM batch_recipe_ingredients\n  GROUP BY batch_recipe_id\n) sub;"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "question": "How many brand items appear as an ingredient in at least one menu item? Single number.",
+      "category": "multi_hop",
+      "runs": [
+        {
+          "run": 1,
+          "variant_a": {
+            "passed": true,
+            "sql": [
+              "SELECT COUNT(DISTINCT brand_item_id) AS cnt FROM menu_ingredients;"
+            ]
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT COUNT(DISTINCT brand_item_id) AS cnt FROM menu_ingredients;"
+            ]
+          }
+        },
+        {
+          "run": 2,
+          "variant_a": {
+            "passed": true,
+            "sql": [
+              "SELECT COUNT(DISTINCT brand_item_id) AS ingredient_brand_item_count FROM menu_ingredients;"
+            ]
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT COUNT(DISTINCT mi.brand_item_id) AS cnt\nFROM menu_ingredients mi\nJOIN brand_items bi ON bi.id = mi.brand_item_id\nWHERE bi.is_active = TRUE AND bi.is_deleted = FALSE;"
+            ]
+          }
+        },
+        {
+          "run": 3,
+          "variant_a": {
+            "passed": true,
+            "sql": [
+              "SELECT COUNT(DISTINCT brand_item_id) AS cnt FROM menu_ingredients;"
+            ]
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT COUNT(DISTINCT mi.brand_item_id) AS cnt\nFROM menu_ingredients mi\nJOIN menu_items m ON mi.menu_item_id = m.id\nWHERE m.status = 'active' AND m.is_deleted = FALSE;"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "question": "How many branches have at least one active menu item? Count branches, not menu items.",
+      "category": "junction",
+      "runs": [
+        {
+          "run": 1,
+          "variant_a": {
+            "passed": true,
+            "sql": [
+              "SELECT COUNT(DISTINCT mib.branch_id) AS branch_count\nFROM menu_item_branches mib\nJOIN menu_items mi ON mib.menu_item_id = mi.id\nWHERE mi.status = 'active' AND mi.is_deleted = FALSE;"
+            ]
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT COUNT(DISTINCT mib.branch_id) AS branch_count\nFROM menu_item_branches mib\nJOIN menu_items mi ON mi.id = mib.menu_item_id\nJOIN branches b ON b.id = mib.branch_id\nWHERE mi.status = 'active' AND mi.is_deleted = FALSE\n  AND b.is_deleted = FALSE;"
+            ]
+          }
+        },
+        {
+          "run": 2,
+          "variant_a": {
+            "passed": true,
+            "sql": [
+              "SELECT COUNT(DISTINCT mib.branch_id) AS branch_count FROM menu_item_branches mib JOIN menu_items mi ON mib.menu_item_id = mi.id WHERE mi.status = 'active' AND mi.is_deleted = FALSE;"
+            ]
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT COUNT(DISTINCT b.id) AS branch_count\nFROM branches b\nJOIN menu_item_branches mib ON mib.branch_id = b.id\nJOIN menu_items mi ON mi.id = mib.menu_item_id\nWHERE b.is_deleted = FALSE\n  AND mi.status = 'active'\n  AND mi.is_deleted = FALSE;"
+            ]
+          }
+        },
+        {
+          "run": 3,
+          "variant_a": {
+            "passed": true,
+            "sql": [
+              "SELECT COUNT(DISTINCT mib.branch_id) AS branch_count\nFROM menu_items mi\nJOIN menu_item_branches mib ON mi.id = mib.menu_item_id\nWHERE mi.status = 'active' AND mi.is_deleted = false;"
+            ]
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT COUNT(DISTINCT b.id) AS branch_count\nFROM branches b \nJOIN menu_item_branches mib ON b.id = mib.branch_id\nJOIN menu_items mi ON mi.id = mib.menu_item_id\nWHERE b.is_deleted = FALSE\n  AND mi.status = 'active'\n  AND mi.is_deleted = FALSE;"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

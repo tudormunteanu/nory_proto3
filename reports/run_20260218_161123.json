@@ -1,0 +1,46 @@
+{
+  "runs_count": 2,
+  "cases": [
+    {
+      "question": "Which supplied items have zero purchasing info? List their IDs only, one per row.",
+      "category": "conditional",
+      "runs": [
+        {
+          "run": 1,
+          "variant_a": {
+            "passed": true,
+            "sql": [
+              "SELECT bi.id\nFROM brand_items bi\nWHERE bi.item_type = 'supplied_item'\n  AND NOT EXISTS (\n    SELECT 1 FROM brand_item_purchasing_info pi WHERE pi.brand_item_id = bi.id\n  )\nORDER BY bi.id;"
+            ]
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT bi.id\nFROM brand_items bi\nWHERE bi.item_type = 'supplied_item'\n  AND NOT EXISTS (\n    SELECT 1 FROM brand_item_purchasing_info pi WHERE pi.brand_item_id = bi.id\n  )\nORDER BY bi.id;",
+              "SELECT COUNT(*) as total_supplied FROM brand_items WHERE item_type='supplied_item';",
+              "SELECT COUNT(*) as purchase_rows FROM brand_item_purchasing_info;",
+              "SELECT bi.id, COUNT(pi.id) AS cnt\nFROM brand_items bi\nLEFT JOIN brand_item_purchasing_info pi ON pi.brand_item_id = bi.id\nWHERE bi.item_type='supplied_item'\nGROUP BY bi.id\nHAVING COUNT(pi.id)=0\nLIMIT 10;"
+            ]
+          }
+        },
+        {
+          "run": 2,
+          "variant_a": {
+            "passed": true,
+            "sql": [
+              "SELECT bi.id FROM brand_items bi WHERE bi.item_type = 'supplied_item' AND NOT EXISTS (SELECT 1 FROM brand_item_purchasing_info pi WHERE pi.brand_item_id = bi.id);",
+              "SELECT COUNT(*) AS cnt FROM brand_items WHERE item_type='supplied_item';",
+              "SELECT bi.id FROM brand_items bi WHERE bi.item_type='supplied_item' AND bi.is_deleted = TRUE AND NOT EXISTS (SELECT 1 FROM brand_item_purchasing_info pi WHERE pi.brand_item_id = bi.id) LIMIT 10;"
+            ]
+          },
+          "variant_b": {
+            "passed": true,
+            "sql": [
+              "SELECT id FROM brand_items WHERE item_type = 'supplied_item' AND is_active = TRUE AND is_deleted = FALSE AND NOT EXISTS (SELECT 1 FROM brand_item_purchasing_info WHERE brand_item_purchasing_info.brand_item_id = brand_items.id) ORDER BY id;"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,465 @@
+# Semantic annotations for the schema subset.
+# This is the artifact under test: does including this in the system prompt
+# improve the LLM's SQL generation accuracy?
+
+units:
+  description: >
+    Reference table for units of measure (e.g. Kilogram, Gram, Each).
+    Each unit has an id, human-readable name, and symbol.
+  columns:
+    name:
+      description: "Human-readable name, e.g. 'Kilogram', 'Gram', 'Each'."
+    symbol:
+      description: "Abbreviation, e.g. 'kg', 'g', 'ea'."
+  relationships:
+    - target: brand_items
+      type: many-to-many
+      via: brand_item_units
+      join: "brand_item_units.unit_id = units.id"
+      far_join: "brand_items.id = brand_item_units.brand_item_id"
+      meaning: "Which brand items can be measured in this unit."
+
+brands:
+  description: >
+    Top-level organisation. A brand owns multiple branches, items, and suppliers.
+
+branches:
+  description: >
+    Physical restaurant locations belonging to a brand.
+  columns:
+    name:
+      description: "Human-readable branch name, e.g. 'Dundrum', 'Derry'."
+
+suppliers:
+  description: >
+    Companies that supply ingredients/products to the brand.
+    A supplier can serve multiple branches.
+  filtering:
+    soft_delete: "No soft-delete on this table."
+  relationships:
+    - target: branches
+      type: many-to-many
+      via: supplier_branches
+      join: "supplier_branches.supplier_id = suppliers.id"
+      far_join: "branches.id = supplier_branches.branch_id"
+      meaning: "Which branches a supplier delivers to."
+
+brand_items:
+  description: >
+    Inventory items managed by the brand. Every brand item is either a
+    'supplied_item' (purchased from a supplier) or a 'batch_item' (produced
+    in-house from a recipe). This distinction is stored in the item_type column
+    and determines which related tables apply.
+  columns:
+    item_type:
+      description: "'supplied_item' or 'batch_item'. Determines available relationships."
+      business_rule: >
+        supplied_items have rows in brand_item_purchasing_info.
+        batch_items have exactly one row in batch_recipes.
+    brand_item_type:
+      description: "Category for reporting: 'food', 'beverage', or 'other'."
+    is_active:
+      description: "FALSE hides the item from daily operations but keeps history."
+    is_deleted:
+      description: "Soft-delete flag. Deleted items should be excluded from most queries."
+  filtering:
+    active_items: "WHERE is_active = TRUE AND is_deleted = FALSE"
+  relationships:
+    - target: branches
+      type: many-to-many
+      via: brand_item_branches
+      join: "brand_item_branches.brand_item_id = brand_items.id"
+      far_join: "branches.id = brand_item_branches.branch_id"
+      meaning: "Which branches stock this item."
+    - target: batch_recipes
+      type: one-to-one
+      condition: "brand_items.item_type = 'batch_item'"
+      join: "batch_recipes.brand_item_id = brand_items.id"
+      meaning: "The recipe that produces this batch item."
+    - target: brand_item_purchasing_info
+      type: one-to-many
+      condition: "brand_items.item_type = 'supplied_item'"
+      join: "brand_item_purchasing_info.brand_item_id = brand_items.id"
+      meaning: "Supplier pricing options for purchasing this item."
+    - target: units
+      type: many-to-many
+      via: brand_item_units
+      join: "brand_item_units.brand_item_id = brand_items.id"
+      far_join: "units.id = brand_item_units.unit_id"
+      meaning: "Available units of measure for this brand item."
+
+brand_item_units:
+  description: >
+    Junction table linking brand items to their available units of measure.
+    A brand item can be counted in multiple units (e.g. base unit, case, package).
+  relationships:
+    - target: brand_items
+      type: many-to-one
+      join: "brand_items.id = brand_item_units.brand_item_id"
+      meaning: "The brand item."
+    - target: units
+      type: many-to-one
+      join: "units.id = brand_item_units.unit_id"
+      meaning: "The unit of measure."
+
+brand_item_purchasing_info:
+  description: >
+    Pricing and supplier details for purchasing a supplied_item.
+    Each row is one supplier's offer for one brand item.
+  columns:
+    price:
+      description: "Unit price excluding tax."
+    price_including_tax:
+      description: "Unit price including tax."
+    is_main_purchasing_order_info:
+      description: "TRUE if this is the preferred/default supplier for this item."
+  relationships:
+    - target: suppliers
+      type: many-to-one
+      join: "suppliers.id = brand_item_purchasing_info.supplier_id"
+      meaning: "The supplier offering this price."
+
+batch_recipes:
+  description: >
+    Recipe for producing a batch_item in-house. One-to-one with brand_items
+    where item_type = 'batch_item'. The primary key IS the brand_item_id.
+  columns:
+    yield_size:
+      description: "How much one batch produces, in yield_unit_of_measure."
+    yield_unit_of_measure:
+      description: "Unit for yield_size, e.g. 'kilogram', 'each'."
+  relationships:
+    - target: batch_recipe_ingredients
+      type: one-to-many
+      join: "batch_recipe_ingredients.batch_recipe_id = batch_recipes.brand_item_id"
+      meaning: "Ingredients needed to produce one batch."
+
+batch_recipe_ingredients:
+  description: >
+    A single ingredient line in a batch recipe.
+  relationships:
+    - target: brand_items
+      type: many-to-one
+      join: "brand_items.id = batch_recipe_ingredients.ingredient_brand_item_id"
+      meaning: "The brand item used as an ingredient (can itself be supplied or batch)."
+
+menu_items:
+  description: >
+    Products sold to customers. Each menu item has a recipe defined by its
+    menu_ingredients, linking it to brand_items.
+  columns:
+    status:
+      description: "'active' or 'inactive'. Only active items are currently sold."
+    is_deleted:
+      description: "Soft-delete flag."
+    target_sale_price:
+      description: "The intended selling price."
+  filtering:
+    active_items: "WHERE status = 'active' AND is_deleted = FALSE"
+  relationships:
+    - target: branches
+      type: many-to-many
+      via: menu_item_branches
+      join: "menu_item_branches.menu_item_id = menu_items.id"
+      far_join: "branches.id = menu_item_branches.branch_id"
+      meaning: "Which branches sell this menu item."
+    - target: menu_ingredients
+      type: one-to-many
+      join: "menu_ingredients.menu_item_id = menu_items.id"
+      meaning: "Ingredients/brand_items that make up this menu item."
+
+menu_ingredients:
+  description: >
+    Links a menu item to the brand items (ingredients) used to make it,
+    with quantities and unit. This is how you calculate the theoretical food cost
+    of a menu item.
+  columns:
+    unit_id:
+      description: "FK to units. The unit for quantity (e.g. gram, each, litre)."
+  relationships:
+    - target: brand_items
+      type: many-to-one
+      join: "brand_items.id = menu_ingredients.brand_item_id"
+      meaning: "The brand item used as an ingredient in this menu item."
+    - target: units
+      type: many-to-one
+      join: "units.id = menu_ingredients.unit_id"
+      meaning: "The unit of measure for the quantity."
+
+inventory_insights:
+  description: >
+    Periodic inventory analysis report per branch (typically weekly).
+    Generated from opening and closing inventory counts; holds sales, cost of
+    sales, gross profit (actual vs theoretical), waste totals, and variance
+    metrics for the period.
+  columns:
+    start_date:
+      description: "Start of the insight period (e.g. week)."
+    end_date:
+      description: "End of the insight period."
+    is_deleted:
+      description: "Soft-delete flag. Exclude deleted insights from most queries."
+    sales:
+      description: "Total sales for the period."
+    cost_of_sales_total:
+      description: "Actual cost of goods sold (from inventory movement)."
+    theoretical_cos_total:
+      description: "Theoretical COGS based on recipes."
+    waste_total:
+      description: "Total waste value (accounted + unaccounted)."
+    variance_total:
+      description: "Difference between actual and theoretical inventory."
+  filtering:
+    active_insights: "WHERE is_deleted = FALSE"
+  relationships:
+    - target: brands
+      type: many-to-one
+      join: "brands.id = inventory_insights.brand_id"
+      meaning: "The brand this insight belongs to."
+    - target: branches
+      type: many-to-one
+      join: "branches.id = inventory_insights.branch_id"
+      meaning: "The branch this insight is for."
+    - target: inventory_insight_waste_items
+      type: one-to-many
+      join: "inventory_insight_waste_items.inventory_insight_id = inventory_insights.id"
+      meaning: "Line-item detail of wasted items in this period."
+    - target: inventory_insight_daily_reports
+      type: one-to-many
+      join: "inventory_insight_daily_reports.inventory_insight_id = inventory_insights.id"
+      meaning: "Day-by-day waste and sales breakdown within the period."
+
+inventory_insight_waste_items:
+  description: >
+    Line-item detail of each waste event within an insight period. Multiple
+    entries per item possible with different reasons (e.g. End of day, Expired,
+    Menu item wasted, unaccounted).
+  columns:
+    name:
+      description: "Display name of the wasted item."
+    quantity:
+      description: "Quantity wasted in base unit."
+    value:
+      description: "Monetary value of waste (can be negative for surplus/corrections)."
+    reason:
+      description: "Waste category, e.g. 'End of day', 'Expired', 'Broken', 'unaccounted'."
+  relationships:
+    - target: inventory_insights
+      type: many-to-one
+      join: "inventory_insights.id = inventory_insight_waste_items.inventory_insight_id"
+      meaning: "The insight period this waste line belongs to."
+
+inventory_insight_daily_reports:
+  description: >
+    Day-by-day waste and sales summary within an insight period. Used for
+    trending; unaccounted waste is often allocated evenly across days.
+  columns:
+    report_date:
+      description: "Date this daily report is for."
+    sales:
+      description: "Daily sales (may be 0 if not tracked daily)."
+    accounted_waste_total:
+      description: "Waste with logged reasons for this day."
+    unaccounted_waste_total:
+      description: "Unexplained variance allocated to this day."
+  relationships:
+    - target: inventory_insights
+      type: many-to-one
+      join: "inventory_insights.id = inventory_insight_daily_reports.inventory_insight_id"
+      meaning: "The insight period this daily report belongs to."
+
+order_items_to_menu_items:
+  description: >
+    Itemized order lines linked to menu items. Each row is an order item
+    with POS and menu item metadata, used for:
+    - sales attribution
+    - menu-item-level revenue analysis
+    - correlation between sales, branches and menu items
+  columns:
+    order_item_id:
+      description: "Order item identifier (references external orders table)."
+    order_id:
+      description: "Order identifier (references external orders table)."
+    menu_item_id:
+      description: "FK to menu_items. The menu item this order line maps to."
+    menu_item_name:
+      description: "Name of the menu item as it appears in the menu."
+    pos_item_name:
+      description: "Name of the item as it appears in the POS system."
+    order_item_price:
+      description: "Price of this line item (typically in smallest currency unit)."
+    order_item_amount:
+      description: "Quantity ordered."
+    order_created_at:
+      description: "When the order was created."
+    order_status:
+      description: "Order status, e.g. 'completed', 'pending', 'cancelled'."
+    order_total:
+      description: "Total order amount."
+    brand_id:
+      description: "FK to brands. The brand for this order."
+    branch_id:
+      description: "FK to branches. The branch where the order was placed."
+  relationships:
+    - target: menu_items
+      type: many-to-one
+      join: "menu_items.id = order_items_to_menu_items.menu_item_id"
+      meaning: "The menu item this order line corresponds to."
+    - target: brands
+      type: many-to-one
+      join: "brands.id = order_items_to_menu_items.brand_id"
+      meaning: "The brand this order belongs to."
+    - target: branches
+      type: many-to-one
+      join: "branches.id = order_items_to_menu_items.branch_id"
+      meaning: "The branch where this order was placed."
+
+waste_logs:
+  description: >
+    Individual waste logging events recorded by staff. Each log records when
+    stock was wasted and can contain multiple items (brand items or menu items)
+    with different reasons. One waste_log can have many waste_log_items,
+    waste_log_menu_item_counts, or waste_log_menu_brand_item_counts.
+  columns:
+    stock_action_type:
+      description: "Type of stock action, e.g. 'stock_wasted'."
+    brand_id:
+      description: "The brand this waste event belongs to."
+    branch_ids:
+      description: "JSON array of branch UUIDs affected."
+    logged_by_id:
+      description: "Employee who logged the waste."
+    is_deleted:
+      description: "Soft-delete flag."
+  filtering:
+    active_logs: "WHERE is_deleted = FALSE"
+  relationships:
+    - target: brands
+      type: many-to-one
+      join: "brands.id = waste_logs.brand_id"
+      meaning: "The brand this waste belongs to."
+    - target: waste_log_items
+      type: one-to-many
+      join: "waste_log_items.waste_log_id = waste_logs.id"
+      meaning: "Brand items wasted in this event."
+    - target: waste_log_menu_item_counts
+      type: one-to-many
+      join: "waste_log_menu_item_counts.waste_log_id = waste_logs.id"
+      meaning: "Menu items (prepared food) wasted in this event."
+    - target: waste_log_menu_brand_item_counts
+      type: one-to-many
+      join: "waste_log_menu_brand_item_counts.waste_log_id = waste_logs.id"
+      meaning: "Brand items wasted as part of menu item preparation."
+
+waste_log_items:
+  description: >
+    A single brand item wasted in a waste log. One waste_log can have multiple
+    items with different waste_reason values (e.g. End of day, Expired, Broken).
+  columns:
+    waste_reason:
+      description: "Waste category, e.g. 'End of day', 'Expired', 'Menu item wasted', 'Broken'."
+  relationships:
+    - target: waste_logs
+      type: many-to-one
+      join: "waste_logs.id = waste_log_items.waste_log_id"
+      meaning: "The waste event this item belongs to."
+    - target: brand_items
+      type: many-to-one
+      join: "brand_items.id = waste_log_items.brand_item_id"
+      meaning: "The brand item that was wasted."
+    - target: waste_log_item_unit_counts
+      type: one-to-many
+      join: "waste_log_item_unit_counts.waste_log_item_id = waste_log_items.id"
+      meaning: "Quantity recorded per unit type for this wasted item."
+
+waste_log_item_unit_counts:
+  description: >
+    Detailed unit-level quantities for each wasted brand item. Typically only
+    one unit type has a non-null quantity per item (the unit actually counted).
+  columns:
+    unit_type:
+      description: "e.g. 'base_unit', 'case_unit', 'package_unit'."
+    unit_of_measure:
+      description: "e.g. 'each', 'kilogram', 'litre', 'gram'."
+    quantity:
+      description: "Quantity wasted (null if not counted in this unit)."
+  relationships:
+    - target: waste_log_items
+      type: many-to-one
+      join: "waste_log_items.id = waste_log_item_unit_counts.waste_log_item_id"
+      meaning: "The waste log item this count belongs to."
+
+waste_log_menu_item_counts:
+  description: >
+    When prepared menu items (not raw ingredients) are wasted. Links to
+    menu_items rather than brand_items.
+  columns:
+    waste_reason:
+      description: "Waste reason for this menu item."
+  relationships:
+    - target: waste_logs
+      type: many-to-one
+      join: "waste_logs.id = waste_log_menu_item_counts.waste_log_id"
+      meaning: "The waste event."
+    - target: menu_items
+      type: many-to-one
+      join: "menu_items.id = waste_log_menu_item_counts.menu_item_id"
+      meaning: "The menu item wasted."
+
+waste_log_menu_brand_item_counts:
+  description: >
+    Brand items wasted as part of menu item preparation (e.g. when a prepared
+    dish is discarded, tracks the ingredient-level waste). Links to both
+    brand_items and menu_items.
+  relationships:
+    - target: waste_logs
+      type: many-to-one
+      join: "waste_logs.id = waste_log_menu_brand_item_counts.waste_log_id"
+      meaning: "The waste event."
+    - target: brand_items
+      type: many-to-one
+      join: "brand_items.id = waste_log_menu_brand_item_counts.brand_item_id"
+      meaning: "The brand item wasted."
+    - target: menu_items
+      type: many-to-one
+      join: "menu_items.id = waste_log_menu_brand_item_counts.menu_item_id"
+      meaning: "The menu item this was part of."
+
+sales_hourly:
+  description: >
+    Hourly sales roll-up per branch. One row per branch per hour with
+    revenue, order counts, and averages by channel (dine-in, pick-up, delivery).
+  columns:
+    hour:
+      description: "Hour bucket (timezone-aware in source; use for time-series queries)."
+    branch_id:
+      description: "The branch this hour's metrics belong to."
+    sales_total:
+      description: "Total revenue in the hour (typically in smallest currency unit)."
+    orders_total:
+      description: "Total order count in the hour."
+    sales_dine_in:
+      description: "Dine-in revenue in the hour."
+    sales_pick_up:
+      description: "Takeaway/collection revenue in the hour."
+    sales_delivery:
+      description: "Delivery revenue in the hour."
+    tips:
+      description: "Gratuities in the hour."
+    service_charge:
+      description: "Optional service charge collected in the hour."
+    mean_dwell_time:
+      description: "Average time guests spent (e.g. duration string)."
+    mean_cheque_size:
+      description: "Average spend per order across all channels."
+    mean_cheque_size_dine_in:
+      description: "Average spend per dine-in order."
+    mean_cheque_size_pick_up:
+      description: "Average spend per pick-up order."
+    mean_cheque_size_delivery:
+      description: "Average spend per delivery order."
+  relationships:
+    - target: branches
+      type: many-to-one
+      join: "branches.id = sales_hourly.branch_id"
+      meaning: "The branch this hourly roll-up is for."

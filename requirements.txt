@@ -1,0 +1,6 @@
+black>=24.0.0
+duckdb==1.4.4
+httpx==0.28.1
+isort>=5.13.0
+python-dotenv==1.2.1
+PyYAML==6.0.3
